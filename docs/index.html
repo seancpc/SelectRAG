@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SelectRAG — 用實驗選型的 RAG 架構決策</title>
+<title>SelectRAG – RAG 做法的選型實驗</title>
 <style>
   :root {
     --bg: #1e1e1e;
@@ -33,6 +33,7 @@
     padding: 0.7rem 1rem; margin: 0.9rem 0 0; font-size: 0.9rem;
   }
   .banner strong { color: var(--heading); }
+  .lead p { margin: 0.35rem 0; }
   .lead {
     background: #232323; border-left: 4px solid var(--heading);
     border-radius: 0 6px 6px 0; padding: 1rem 1.1rem; margin: 1.6rem 0;
@@ -83,38 +84,75 @@
 
   <p class="lang"><a href="index.en.html">English</a> ｜ 繁體中文</p>
 
-  <h1>SelectRAG — 用實驗選型,而非用信仰選型</h1>
-  <p class="subtitle">Choosing a RAG Configuration by Controlled Experiment on a Single RTX 4090</p>
-  <div class="banner">「我們該用哪種 RAG 配置?證明給我看」 · <strong>100 題人工真值 eval set(hash 凍結)</strong> · 檢索 recall@10 0.903 → 0.973 · 生成吞吐 ×2.36 · judge κ 0.488(誠實揭露) · 單卡 RTX 4090</div>
+  <h1>SelectRAG – RAG 做法的選型實驗</h1>
 
-  <p class="lead">
-    模擬 Solutions Architect 最常收到的客戶問題——「<strong>我們該用哪種 RAG 配置?</strong>」——
-    在單卡消費級 GPU 上用受控對照實驗回答:一次只動一軸、其餘全部釘死,
-    最終交付一份<strong>架構決策備忘錄</strong>(該文件本身就是 SA 的交付物格式)。
-  </p>
+  <div class="lead">
+    <p><strong>專案目的</strong>：回答企業導入 RAG 時該選哪一種做法，藉由 100 題人工標註答案的題庫，以一次只改一個條件的方式比較檢索方法、推論引擎與模型壓縮格式。</p>
+    <p><strong>做法是</strong>先建立固定不變的題庫與評分方式，再逐項實驗，每一項結論皆附上代價與較保守的替代選項，最後整理成一份決策備忘錄。</p>
+    <p><strong>最終的效果是</strong>改採關鍵字與語意檢索併用並加上重新排序後，前三筆找到正確段落的比例由 0.808 提升到 0.941；模型壓縮後的生成速度為原本的 2.36 倍，兩種推論引擎的差距則在 10% 以內。</p>
+  </div>
+  <p class="caption">個人專案｜2026/9–2026/10｜文件為健保規定與藥品仿單等公開資料｜單張 RTX 4090</p>
 
   <div class="btns">
-    <a class="btn primary" href="https://github.com/seancpc/SelectRAG">GitHub Repo</a>
-    <a class="btn" href="https://github.com/seancpc/SelectRAG/blob/main/docs/DECISION_MEMO.md">架構決策備忘錄</a>
-    <a class="btn" href="https://github.com/seancpc/SelectRAG/blob/main/docs/articles/01_bm25_baseline_en.md">技術文章 #1(EN)</a>
-    <a class="btn" href="https://github.com/seancpc/SelectRAG/blob/main/docs/articles/02_engine_and_format_en.md">技術文章 #2(EN)</a>
+    <a class="btn primary" href="https://github.com/seancpc/SelectRAG">原始碼(GitHub)</a>
+    <a class="btn" href="https://github.com/seancpc/SelectRAG/blob/main/docs/DECISION_MEMO.md">決策備忘錄</a>
+    <a class="btn" href="https://github.com/seancpc/SelectRAG/blob/main/docs/articles/01_bm25_baseline_en.md">技術文章 #1(英文)</a>
+    <a class="btn" href="https://github.com/seancpc/SelectRAG/blob/main/docs/articles/02_engine_and_format_en.md">技術文章 #2(英文)</a>
     <a class="btn" href="https://github.com/seancpc/SelectRAG/blob/main/docs/devlog.md">開發歷程</a>
   </div>
 
-  <h2>設計概念</h2>
-  <p>這個專案<strong>不拼檢索排行榜分數</strong>,而是拼<strong>選型方法論</strong>——每個「該不該上」的問題都用對照實驗回答,結論寫成 trade-off 而非冠軍。三個核心:</p>
+  <h2>這個專案的分工</h2>
+  <p>這個專案由我獨立完成，以下是由我判斷並親自執行的部分：</p>
   <ul>
-    <li><strong>規劃五軸、完成三軸</strong>:完成檢索策略(A)、推論引擎(B)、數值格式(C)三軸,一次只動一軸、其餘釘死;RAG 範式(D)與 fine-tune(E)列為範圍外,理由見「範圍與後續」。</li>
-    <li><strong>評測地基先行</strong>:100 題人工判定真值、content hash 凍結、一行指令可重跑;沒有基準,禁止宣稱「優化了」。</li>
-    <li><strong>誠實揭露</strong>:預期會贏但輸了的組合、被證據推翻的假設、調參的過擬合風險——全部寫進備忘錄,不只挑好消息。</li>
+    <li><strong>題庫與標準答案</strong>：100 題的題目與正確段落由我逐題判定後固定，之後的實驗皆使用同一份</li>
+    <li><strong>實驗設計</strong>：比較哪些面向、每次只改哪一個條件，以及預算不足時先捨棄哪一項，皆由我決定</li>
+    <li><strong>AI 評審的人工抽查</strong>：評分用的 AI 評審由我逐句對照原文檢查兩個方向(誤判為錯與放過錯誤)，確認它只適合做相對比較後，將這個限制寫進備忘錄</li>
+    <li><strong>結論與取捨</strong>：每一項建議採用或不採用皆由我判斷，9 項與預期不符的結果照實記錄</li>
   </ul>
 
-  <h2>專案簡介</h2>
+  <h2>結論：三個面向各選哪一種(2026-09-18)</h2>
+  <p>原先規劃比較五個面向，完成的是檢索方法(A)、推論引擎(B)與模型壓縮格式(C)三個，每次只改一個條件、其餘固定；另外兩個未完成的原因見「限制與未完成的範圍」。</p>
+  <table>
+    <tr><th>面向</th><th>建議</th><th>關鍵數字</th><th>較保守的選項</th></tr>
+    <tr><td>A 檢索</td><td>關鍵字與語意檢索併用(BM25 + bge-m3，RRF)，再以 bge-reranker-v2-m3 重新排序</td><td>前三筆找到正確段落的比例(recall@3) 0.808 → 0.941、前十筆(recall@10) 0.903 → 0.973；代價：與生成共用同一張顯示卡時，每題檢索時間由 13 ms 增加到 1501 ms</td><td>BM25 加上文件脈絡的調整：不需 GPU、每題 13 ms、recall@10 0.903</td></tr>
+    <tr><td>B 引擎</td><td>先做 FP8 壓縮，再考慮更換引擎</td><td>vLLM 與 TensorRT-LLM 的差距在 10% 以內；FP8 為 1.4–1.7 倍</td><td>vLLM bf16：pip 一行安裝、不需轉換</td></tr>
+    <tr><td>C 格式</td><td>vLLM + GPTQ-Int4(官方預先量化的版本)</td><td>生成速度 2.36 倍(1000 與 424 tok/s)、權重 5.3 GiB、內容有據的程度在 AI 評審下與 bf16 無法區分</td><td>vLLM bf16</td></tr>
+  </table>
+  <p>檢索的四種做法在同一份題庫上的結果如下。基準是已經調整過的關鍵字檢索(BM25)，單獨改用語意檢索幾乎沒有差別；兩者併用後前十筆的比例明顯增加，表示兩種檢索漏掉的題目幾乎不重疊；重新排序則是將已經找到的正確段落推到前三筆。</p>
+  <table>
+    <tr><th>檢索做法</th><th>前三筆 recall@3</th><th>前十筆 recall@10</th><th>額外需要的元件</th></tr>
+    <tr><td>調整過的關鍵字檢索 BM25(較保守的選項)</td><td>0.808</td><td>0.903</td><td>無，不需 GPU</td></tr>
+    <tr><td>語意檢索 bge-m3</td><td>0.808</td><td>0.904</td><td>向量索引</td></tr>
+    <tr><td>兩者併用(RRF)</td><td>0.853</td><td>0.961</td><td>上兩者</td></tr>
+    <tr><td><strong>併用加重新排序(建議)</strong></td><td><strong>0.941</strong></td><td><strong>0.973</strong></td><td>上者加重新排序模型</td></tr>
+  </table>
+  <p>三項合併後，單張顯示卡上的建議是以併用加重新排序做檢索、以 vLLM 執行 GPTQ-Int4；與最保守的設定相比，需要多維護一個向量索引、一個重新排序模型與一份量化權重，換得前三筆的比例增加 0.13 與 2.36 倍的生成速度。</p>
+  <div style="overflow-x:auto">
+  <table>
+    <tr><th>格式</th><th>來源 / kernel</th><th>權重 GiB</th><th>KV cache tokens</th><th>c=1 延遲 p50 / p95</th><th>c=8 tok/s</th><th>長輸出 c=8 tok/s</th><th>與 bf16 相比(c=8)</th></tr>
+    <tr><td>bf16</td><td>官方 @ a09a3545</td><td>14.29</td><td>113,488</td><td>0.73 / 1.28 s</td><td>424</td><td>406</td><td>×1.00</td></tr>
+    <tr><td>FP8</td><td>ModelOpt 自行校正 512</td><td>8.17</td><td>223,632</td><td>0.52 / 1.00</td><td>610</td><td>614</td><td>×1.44</td></tr>
+    <tr><td>AWQ (W4A16)</td><td>官方 @ b250375, awq_marlin</td><td>5.29</td><td>273,808</td><td>0.32 / 0.56</td><td>1000</td><td>915</td><td><strong>×2.36</strong></td></tr>
+    <tr><td>GPTQ-Int4</td><td>官方 @ e9c932ac, gptq→marlin</td><td>5.27</td><td>274,224</td><td>0.34 / 0.58</td><td>1000</td><td>920</td><td><strong>×2.36</strong></td></tr>
+  </table>
+  </div>
+  <p class="caption">C 面向：同一張 RTX 4090、同一份 100 題的提示詞，vLLM 執行四種格式的生成速度、延遲、權重大小與 KV cache 容量。</p>
+
+  <h2>主要發現</h2>
   <ul>
-    <li><strong>領域</strong>:繁體中文醫療公開文件問答(健保給付規定、藥品仿單、支付標準、公告)——延續醫療領域經驗,全公開、無 PHI。</li>
-    <li><strong>語料</strong>:8,029 chunks(CSV 6,350 / PDF 1,660 / HTML 19),結構優先切塊 + 長度上限。</li>
-    <li><strong>評測</strong>:recall@k 與 hit@k 並列(多等價真值下 recall 被稀釋,hit 回答「答案有沒有被拿到」),以不變量 <code>hit == (recall &gt; 0)</code> 互鎖;指標模組經變異測試(45/45 killed)。</li>
+    <li><strong>輸出文字改變不代表品質下降</strong>：bf16 改為 FP8 後，逐字相同的輸出只有 51%，改為 GPTQ 只剩 25%，但 AI 評審判定的有據程度差異在誤差範圍內。因此量化的品質代價應以內容是否有依據來衡量，不能以逐字一致率衡量。</li>
+    <li><strong>影響速度的是壓縮格式，推論引擎的影響較小</strong>：vLLM 與 TensorRT-LLM 在同一模型、同一張顯示卡的差距在 10% 以內；FP8 為 1.4–1.7 倍，4-bit 格式為 2.36 倍。另外 TensorRT-LLM 無法載入 HF 格式的 AWQ 與 GPTQ，這是實測時遇到的限制。</li>
+    <li><strong>AI 評審與人工判定的一致性，會因抽樣方式而有很大差異</strong>：隨機抽 30 題時一致性(κ)為 0.845；依判定難度分四層重新抽 42 筆後，同一個評審只剩 0.488。針對錯誤類型加入四條規則後，42 筆判定沒有任何一筆改變；拆成三個子問題分別詢問，則 8 筆中改對 3 筆。因此我將 AI 評審定位為只做格式之間的相對比較，並將這個限制寫進備忘錄。</li>
   </ul>
+  <table>
+    <tr><th>品質與一致性(對照 vLLM bf16)</th><th>bf16</th><th>FP8</th><th>AWQ</th><th>GPTQ</th></tr>
+    <tr><td>有據程度 faithfulness (judge v2)</td><td>0.959 (121)</td><td>0.951 (122)</td><td>0.938 (129)</td><td>0.960 (125)</td></tr>
+    <tr><td>與原文矛盾 contradicted</td><td>0.041</td><td>0.049</td><td>0.062</td><td>0.040</td></tr>
+    <tr><td>拒答題數(100 題)</td><td>3</td><td>3</td><td>1</td><td>3</td></tr>
+    <tr><td>與 bf16 的逐字一致率</td><td>—</td><td>0.51</td><td>0.27</td><td>0.25</td></tr>
+    <tr><td>含簡體字的題數 / 單題最大佔比</td><td>2 / 0.032</td><td>1 / 0.167</td><td>9 / 0.227</td><td>6 / 0.133</td></tr>
+  </table>
+  <p class="caption">C 面向的品質表：有據程度、拒答題數、與 bf16 的逐字一致率，以及簡體字的佔比(4-bit 格式的題數為 bf16 的 3 到 4.5 倍)。</p>
 
   <h2>系統架構</h2>
   <pre>
@@ -124,122 +162,78 @@
       8,029 chunks(JSONL)
               │
               ▼
-   A 軸 檢索:BM25 / bge-m3 / RRF hybrid / + bge-reranker-v2-m3
+   A 檢索:BM25 / bge-m3 / RRF hybrid / + bge-reranker-v2-m3
               │  reranker 分數低於門檻 → 不呼叫 LLM、直接拒答
               ▼
-   B/C 軸 生成:vLLM 或 TensorRT-LLM × bf16 / FP8 / AWQ / GPTQ-Int4
-              │  (Qwen2.5-7B-Instruct,單張 RTX 4090)
+   B/C 生成:vLLM 或 TensorRT-LLM × bf16 / FP8 / AWQ / GPTQ-Int4
+              │  (Qwen2.5-7B-Instruct，單張 RTX 4090)
               ▼
-   計分:100 題凍結評測集(recall@k / hit@k / MRR)
-        + Qwen2.5-14B faithfulness judge + 確定性審計層</pre>
+   計分:100 題固定題庫(recall@k / hit@k / MRR)
+        + Qwen2.5-14B 的 AI 評審 + 程式檢查層</pre>
+  <ul>
+    <li><strong>文件</strong>：繁體中文的公開文件(健保給付規定、藥品仿單、支付標準、公告)，不含任何個人資料；實驗的做法(固定題庫、一次只改一個條件)不限於這一類文件。</li>
+    <li><strong>段落</strong>：共 8,029 個段落(CSV 6,350 / PDF 1,660 / HTML 19)，依文件結構切分並設定長度上限。</li>
+    <li><strong>評分</strong>：recall@k 與 hit@k 並列；同一題有多個等價的正確段落時 recall 會被稀釋，hit 則回答答案有沒有被找到，兩者以 <code>hit == (recall &gt; 0)</code> 互相檢查。</li>
+  </ul>
 
   <h2>使用技術</h2>
   <table>
     <tr><th>類別</th><th>技術堆疊</th></tr>
-    <tr><td>檢索</td><td>BM25(純標準庫自實作,CJK bigram + ASCII 詞斷詞)、bge-m3 dense、RRF hybrid、bge-reranker-v2-m3;另評估 NVIDIA NIM reranker</td></tr>
+    <tr><td>檢索</td><td>BM25(以標準函式庫自行實作，CJK bigram + ASCII 詞斷詞)、bge-m3 dense、RRF hybrid、bge-reranker-v2-m3；另評估 NVIDIA NIM reranker</td></tr>
     <tr><td>推論</td><td>vLLM 0.22.1、TensorRT-LLM 1.2.1、Qwen2.5-7B-Instruct(bf16 / FP8 / AWQ / GPTQ-Int4)、NVIDIA ModelOpt(FP8 校正)</td></tr>
-    <tr><td>Judge</td><td>本機 Qwen2.5-14B faithfulness judge(結構化輸出),兩個方向皆經人工審計</td></tr>
+    <tr><td>AI 評審</td><td>本機的 Qwen2.5-14B(結構化輸出)，兩個方向皆經人工檢查</td></tr>
     <tr><td>Demo</td><td>Gradio 雙欄對照</td></tr>
-    <tr><td>語料前處理</td><td>pypdf(釘選 6.16.2)、自寫 HTML 正文抽取、雙套中文標題體系解析、NFKC 正規化</td></tr>
-    <tr><td>評測框架</td><td>凍結 eval set(content hash + 壞資料一律 raise)、recall@k / hit@k / MRR、一行指令重跑</td></tr>
-    <tr><td>品質工程</td><td>pytest + hypothesis(property-based)、mypy strict、ruff、變異測試 162 錨點(含 property 子集獨立驗證)、pip-audit;單一入口 <code>tools/gauntlet.sh</code></td></tr>
-    <tr><td>硬體 / 環境</td><td>單張 RTX 4090(GPU 軸)+ 雲端 CPU(語料、baseline、調參);Python 3.11、pip 釘選</td></tr>
+    <tr><td>文件前處理</td><td>pypdf(固定版本 6.16.2)、自行撰寫的 HTML 正文抽取、兩套中文標題體系的解析、NFKC 正規化</td></tr>
+    <tr><td>評測</td><td>固定題庫(content hash，資料有誤一律報錯)、recall@k / hit@k / MRR、一行指令可重跑</td></tr>
+    <tr><td>品質</td><td>pytest + hypothesis(property-based)、mypy strict、ruff、變異測試 162 項、pip-audit；單一入口 <code>tools/gauntlet.sh</code></td></tr>
+    <tr><td>硬體與環境</td><td>單張 RTX 4090(需要 GPU 的實驗)與雲端 CPU(文件處理、基準與調整)；Python 3.11、pip 固定版本</td></tr>
   </table>
-  <img class="shot" src="screenshots/20260924_gauntlet全綠.png" alt="gauntlet 八層全綠:620 測試、覆蓋率 99%、變異 162/162、property 子集 84/162">
+  <img class="shot" src="screenshots/20260924_gauntlet全綠.png" alt="檢查全數通過:620 個測試、覆蓋率 99%、變異測試 162/162">
 
-  <h2>結論:三軸各選哪一格(2026-09-18)</h2>
-  <table>
-    <tr><th>軸</th><th>推薦</th><th>關鍵數字</th><th>最無聊但最穩</th></tr>
-    <tr><td>A 檢索</td><td>hybrid(BM25 + bge-m3,RRF)+ bge-reranker-v2-m3</td><td>recall@10 0.903 → 0.973、recall@3 0.808 → 0.941;代價:單卡與生成共用時每題檢索 13 ms → 1501 ms</td><td>BM25 + 文件脈絡調參:零 GPU、每題 13 ms、recall@10 0.903</td></tr>
-    <tr><td>B 引擎</td><td>先做 FP8,再談引擎</td><td>vLLM vs TensorRT-LLM 差 ≤ 10%;FP8 ×1.4–1.7</td><td>vLLM bf16:pip 一行、無需轉換</td></tr>
-    <tr><td>C 格式</td><td>vLLM + GPTQ-Int4(官方預量化)</td><td>吞吐 ×2.36(1000 vs 424 tok/s)、權重 5.3 GiB、faithfulness 在 judge 下與 bf16 不可分辨</td><td>vLLM bf16</td></tr>
-  </table>
-  <p>三軸疊起來:「hybrid + reranker 檢索、vLLM 跑 GPTQ-Int4」是單卡上的答案;比起最穩配置,多養一個向量索引、一個 cross-encoder、一份量化權重,換到前 3 筆召回率 +0.13 與生成吞吐 ×2.36。</p>
-  <div style="overflow-x:auto">
-  <table>
-    <tr><th>格式</th><th>來源 / kernel</th><th>權重 GiB</th><th>KV cache tokens</th><th>c=1 延遲 p50 / p95</th><th>c=8 tok/s</th><th>長輸出 c=8 tok/s</th><th>vs bf16(c=8)</th></tr>
-    <tr><td>bf16</td><td>官方 @ a09a3545</td><td>14.29</td><td>113,488</td><td>0.73 / 1.28 s</td><td>424</td><td>406</td><td>×1.00</td></tr>
-    <tr><td>FP8</td><td>ModelOpt 自校正 512</td><td>8.17</td><td>223,632</td><td>0.52 / 1.00</td><td>610</td><td>614</td><td>×1.44</td></tr>
-    <tr><td>AWQ (W4A16)</td><td>官方 @ b250375, awq_marlin</td><td>5.29</td><td>273,808</td><td>0.32 / 0.56</td><td>1000</td><td>915</td><td><strong>×2.36</strong></td></tr>
-    <tr><td>GPTQ-Int4</td><td>官方 @ e9c932ac, gptq→marlin</td><td>5.27</td><td>274,224</td><td>0.34 / 0.58</td><td>1000</td><td>920</td><td><strong>×2.36</strong></td></tr>
-  </table>
-  </div>
-  <p class="caption">C 軸:同一張 4090、同一份 100 題 prompt,vLLM 內四種數值格式的吞吐、延遲、權重與 KV cache 容量。W4A16(AWQ / GPTQ)是本專案最大的單一加速來源。</p>
+  <h2>Demo：同一題，兩種設定並排</h2>
+  <p>介面為左右兩欄，各選一種檢索設定後，同一題並排顯示前三筆段落與模型的回答。綠框是題庫中人工判定的正確段落，黃框是只有該欄找到的段落。</p>
+  <img class="shot" src="screenshots/20260924_demo_雙欄對照.png" alt="Demo 雙欄對照:BM25 與併用加重新排序">
+  <p class="caption">範例題 b1-q05：兩欄的前兩筆皆找到正確段落但順序相反，第三筆各自找到不同文件(黃框)。</p>
+  <p><strong>引用的檢查</strong>：提示詞要求每一句標上段落編號，程式再核對編號是否有效，100 題乘以 2 種設定的遵循率為 100%。但有編號不代表內容有依據，人工複核後，74 句引用句中有 11 句在所引段落找不到依據(這是下限，只查了字面重疊度低的部分)，而且兩種檢索設定的數量相當，表示檢索做好並不會讓生成的內容自動忠於原文。字面重疊度因此只用來標示需要查證的句子，不當成品質分數。</p>
+  <img class="shot" src="screenshots/20260924_demo_引用尾行.png" alt="Demo:找錯藥品的回答被標出需要查證">
+  <p class="caption">範例題 b2-q05(Metronidazole 與飲酒)：左欄的關鍵字檢索找到的三段皆是另一種藥(Allopurinol)的仿單，模型仍寫出一句飲酒相關的副作用並標上引用，句首的 ⚠ 標出這一句需要查證；右欄找到正確段落，沒有標記。</p>
+  <p><strong>拒答</strong>：重新排序模型給第一筆的分數低於門檻時，不呼叫語言模型、直接拒答。門檻以 100 題加上 60 題文件中沒有答案的題目(含 19 題刻意誘導)搜尋後取 0.308；5 折交叉驗證中五折得到的門檻相同(0.3076)，未參與搜尋的題目誤拒比例為 0.010、正確拒答為 1.000。只用關鍵字檢索時則找不到穩定的門檻，五折中有三折搜尋不到，平均正確拒答只有 0.383。</p>
+  <img class="shot" src="screenshots/20260924_demo_拒答.png" alt="Demo:文件中沒有答案的題目，右欄直接拒答">
+  <p class="caption">文件中沒有答案的題目：右欄的分數 0.000 低於 0.308，不呼叫語言模型直接拒答；左欄找到三段不相關的條文，模型依提示詞的規則回答參考資料未提及。已知限制：找錯但語意相近的題目，重新排序模型同樣有信心(3 題中 2 題高於 0.85)，門檻無法處理。</p>
 
-  <h2>三個反直覺的發現</h2>
+  <h2>限制與未完成的範圍</h2>
   <ul>
-    <li><strong>輸出逐字改變 ≠ 品質下降</strong>。bf16 → FP8 的 greedy 輸出只有 51% 逐字相同,→ GPTQ 只剩 25%;但 faithfulness judge 看到的差異在噪音內。兩次實證,量化的「品質代價」要用有據與否來量,不能用一致率。</li>
-    <li><strong>引擎不是變因,數值格式才是</strong>。vLLM 與 TensorRT-LLM 同模型同卡差 ≤ 10%;FP8 給 ×1.4–1.7,W4 給 ×2.36。TensorRT-LLM 還載不了 HF 格式的 AWQ / GPTQ——「格式綁引擎」是實測到的第一個硬限制。</li>
-    <li><strong>judge 的 κ 是被校準集撐起來的</strong>。隨機抽 30 題 κ 0.845;按判定難度分四層重抽 42 列,同一個 judge 只剩 0.488。針對九筆錯型加四條明文規則,42 筆判定一筆未變;拆成三個子問各自問,8 筆翻對 3。最後承認極限:judge 只能當相對比較用,寫進備忘錄的適用邊界。</li>
-  </ul>
-  <table>
-    <tr><th>品質 / 一致性(對 vLLM bf16)</th><th>bf16</th><th>FP8</th><th>AWQ</th><th>GPTQ</th></tr>
-    <tr><td>faithfulness (judge v2)</td><td>0.959 (121)</td><td>0.951 (122)</td><td>0.938 (129)</td><td>0.960 (125)</td></tr>
-    <tr><td>contradicted</td><td>0.041</td><td>0.049</td><td>0.062</td><td>0.040</td></tr>
-    <tr><td>拒答題數(100 題)</td><td>3</td><td>3</td><td>1</td><td>3</td></tr>
-    <tr><td>對 bf16 逐字一致率</td><td>—</td><td>0.51</td><td>0.27</td><td>0.25</td></tr>
-    <tr><td>含簡體題數 / 單題最大佔比</td><td>2 / 0.032</td><td>1 / 0.167</td><td>9 / 0.227</td><td>6 / 0.133</td></tr>
-  </table>
-  <p class="caption">C 軸品質表:faithfulness、拒答數、對 bf16 的逐字一致率、簡體字元佔比(語言漂移,W4 放大 3–4.5 倍)。</p>
-
-  <h2>Demo:同一題,兩種配置並排</h2>
-  <p>Gradio 雙欄介面:左右各選一個檢索 preset,同一題並排顯示 top-3 chunk 與 vLLM(GPTQ-Int4)串流回答。綠框是 eval set 人工判定的真值,黃框是只有本欄撈到的 chunk——選型差異不靠數字,一眼看到。純邏輯進 gauntlet 變異層,UI 層以 <code>--check</code> 真跑驗證;三個模型同卡運行，VRAM 幾乎用滿 24 GB。</p>
-  <img class="shot" src="screenshots/20260924_demo_雙欄對照.png" alt="Demo 雙欄對照:BM25 vs hybrid + reranker">
-  <p class="caption">b1-q05:兩欄 top-2 都命中真值但順序相反,第三筆各自撈到不同文件(黃框)。</p>
-  <p><strong>兩道防線</strong>。①引用:prompt 要求每句標 <code>[段落編號]</code>,確定性層核對有效 / 越界 / 是否引到真值——100 題 × 2 配置遵循率 100%、零越界,真值在 top-3 時引到它的比例兩邊都 0.90。但編號存在不等於內容有據:再算一層「句子 3-gram 被所引段落覆蓋率」並人工複核 23 條低覆蓋句後,發現<strong>覆蓋率不能當品質分數</strong>——覆蓋率 0 可能是忠實改寫,0.351 那筆卻是錯藥命中、0.484 那筆是因果倒置。它只留作「這句需查證」的旗標。真正的數字是:74 條引用句裡 11 條在所引段落找不到依據,而且這是下界(只查了低覆蓋的部分)。兩個檢索配置的編造數相當,<strong>檢索做好不會自動讓生成忠實</strong>。②拒答:reranker top-1 分數低於門檻不送 LLM。門檻用 100 題 + 60 題語料外題(含 19 題刻意誘撈)網格搜尋:reranker 側語料外在 0.103 以上全部拒答、高原 0.03–0.59,取中點 0.308。為了回答「門檻是不是只對這 100 題成立」,再做 5 折交叉驗證:五折搜出的門檻完全相同(0.3076),held-out 誤拒 0.010、正確拒 1.000,零折找不到高原。BM25 側則相反——擴到 60 題後高原完全消失,交叉驗證五折有三折搜不到門檻、平均正確拒只有 0.383。「最穩配置沒有可校準的信心」因此不是判斷,是量出來的。</p>
-  <img class="shot" src="screenshots/20260924_demo_引用尾行.png" alt="Demo 引用尾行:左欄錯藥命中被逐字覆蓋旗標標出">
-  <p class="caption">b2-q05(Metronidazole 飲酒):左欄 BM25 撈到的三段全是 Allopurinol 仿單(藥名盲),模型仍寫出一句「飲酒會引發過敏反應」並引 [1][3]——把別的藥的副作用套過來。逐字覆蓋 0.26 &lt; 0.5,句首 ⚠ 標出需查證;右欄 hybrid 撈到真值,覆蓋 0.57 無標記。尾行「診斷旗標,非品質分數」是固定聲明:覆蓋率只能當「這句要查」的旗標,無標記也不代表已驗證。</p>
-  <img class="shot" src="screenshots/20260924_demo_拒答.png" alt="Demo 拒答:語料外題,右欄確定性層拒答、左欄 prompt 層拒答">
-  <p class="caption">語料外題:右欄 reranker 0.000 &lt; 0.308,零 LLM 呼叫直接拒答;左欄 BM25 撈到三段不相干條文,模型靠 prompt 規則答「參考資料未提及」並照樣標了引用。已知限制:錯撈但語意相近的題,reranker 一樣有信心(3 題中 2 題 &gt; 0.85),門檻救不了。</p>
-
-  <h2>生成品質審計:讓看不見的錯型現形</h2>
-  <p>覆蓋率與引用核對之上,再加一層<strong>確定性審計工具</strong>(全部不進分數,只把嫌疑列排到人工視線前):①<strong>必要成分命中</strong>——多成分題(答案分散在兩個代碼、點數+是否含特材)用人工核准的成分清單(16 題 36 成分)逐一比對,禁止表述分「保護型」(「每日2粒」假性滿足「2粒」)與「懲罰型」(整題答到別的藥,整題歸零);②<strong>棄答可見化</strong>——棄答句原本被句級分析整句跳過,每輪有 20~30 個組合從表上消失;補上棄答列與「真值最佳名次」欄後量到:21 筆棄答中 <strong>11 筆是錯誤棄答</strong>,正確段落就在模型引用的 context 裡;③<strong>藥名對照</strong>——量化模型會把英文藥名寫成不存在的中文字串(字元層漂移),比對「所引段落有、句子沒照抄」的拉丁詞直接標出。</p>
-  <p>審計層反過來量測 prompt 改版的真實效果——<strong>三次改版,兩次被量測證偽</strong>:v14 同時加兩條用字規則,meta 前言歸零但引用錯置 11→29(引用規則被推離 system 句尾);v15 只留一條格式約束並把引用規則放回句尾,引用錯置回落 15,採用;v16 加「不得宣稱未提及」的自我檢查規則,44 題原本正常作答變成拒答——對 7B 量化模型,這類 meta 指令的實際作用是<strong>字串促發而非行為檢查</strong>。結論收斂成一句:規則能收斂輸出格式,不能新增檢查行為。</p>
-  <img class="shot" src="prompt-iterations.svg" alt="prompt 三次改版:引用錯置與棄答的量測結果">
-  <p class="caption">同 seed、檢索結果逐一比對相同,差異全在生成端;左右面板量測口徑不同,不可跨面板比較。</p>
-  <p>審計的對象也包括 judge 本身。C 軸「量化不降品質」的結論靠 14B judge 的 faithfulness 分數,而用它做格式間比較有一個前提:<strong>judge 的誤差對每個格式一樣大</strong>。這個前提一開始只是假設,後來改用人工逐句審計兩個方向來量。一個方向是 judge 判「矛盾」的句子裡,有多少其實沒錯;另一個方向是它判「有據」的劑量/數值句裡,放過了多少錯誤。bf16、AWQ、GPTQ 三格式的結果很接近。放過的 9 筆錯誤是同一型:字面都在段落裡,關係錯了,例如每日與每次互換、公告日當成實施日;其中一筆是日劑量少了 4 倍。另外把簡體句轉成繁體重判,16 條只有 1 條改判,而且方向相反,排除了「量化格式因簡體漂移被低估」這個反向機制。</p>
-  <img class="shot" src="judge-audit-two-way.svg" alt="judge 雙向審計:判矛盾的錯判率 4/5、5/8、4/5;有據劑量句的漏放 3/39、3/35、3/36(bf16、AWQ、GPTQ)">
-  <p class="caption">每句都由人工對照段落判定,三格式審計程序相同;FP8 未審。右圖為正則篩出的子集,只能當下界。</p>
-
-  <h2>方法定位與已知限制</h2>
-  <p><strong>誠實揭露</strong>:①所有檢索數字為同一 100 題上的上界估計,無 held-out;②faithfulness judge κ 0.488,錯型明列(改寫句判反、單位錯置放行、相鄰條文誤歸),只作四格式相對比較;③AWQ / GPTQ 校正資料為官方所用,與自行校正的 FP8 不同源;④NV-Embed-v2 與釘選的 transformers 不相容、TensorRT-LLM × W4 不可載入,列誠實區;⑤錯誤棄答 11/21(正確段落在 context 內仍答「未提及」),prompt 治療經實驗證偽,守門走確定性審計層。備忘錄 §7 共 9 條「預期會贏但輸了的組合」。</p>
-
-  <h2>範圍與後續</h2>
-  <ul>
-    <li><strong>D 軸(RAG 範式)、E 軸(fine-tune)範圍外</strong>:預算用罄時依立案約定先砍 D;E 軸需要可信的絕對品質量尺,現有 judge 給不了。兩者的前置都是 judge 第二階段(長回答原子主張 + citation 正確率)。</li>
-    <li><strong>後續</strong>:KV cache 量化、TensorRT-LLM 的 ModelOpt-AWQ 路線、棄答型主張走「對象歸屬」拆問(前置實驗 2/2)。</li>
+    <li>所有檢索數字皆是在同一份 100 題上得到的，沒有另外保留未使用的題目，因此是偏樂觀的估計。</li>
+    <li>AI 評審與人工判定的一致性(κ)為 0.488，錯誤類型已列出(改寫句判反、單位錯置未發現、相鄰條文歸錯)，只用於四種格式的相對比較。</li>
+    <li>AWQ 與 GPTQ 使用官方的校正資料，與自行校正的 FP8 來源不同。</li>
+    <li>NV-Embed-v2 與固定版本的 transformers 不相容；TensorRT-LLM 無法載入 4-bit 格式。</li>
+    <li>21 筆回答「未提及」的案例中有 11 筆是錯的(正確段落就在提供給模型的內容中)；以修改提示詞處理的做法經實驗證明無效，因此改由程式檢查層標出。</li>
+    <li>備忘錄第 7 節共記錄 9 項預期會較好、但實測較差的組合。</li>
+    <li><strong>未完成的兩個面向</strong>：RAG 的流程設計(D)在預算用完時，依開始前的約定先捨棄；微調(E)需要可信的絕對品質評分，目前的 AI 評審無法提供。</li>
+    <li><strong>後續可做</strong>：KV cache 量化、TensorRT-LLM 的 ModelOpt-AWQ 路線。</li>
   </ul>
 
-  <h2>開發歷程</h2>
-  <p>開發過程不是「一路成功」,而是一連串「假設 → 驗證 → 誠實修正」。幾個關鍵節點:</p>
-
-  <h3>① 直覺方案被證據推翻:heading_path 救不了漏檢</h3>
-  <p>漏檢歸因顯示「答案關鍵詞不在正文」,直覺是把標題路徑加進索引。<strong>動工前查證推翻了命題</strong>——缺的藥名不在標題路徑,只在文件首行。方向改為 doc_title 回填,對照實驗 3 個目標漏檢題翻正 2 個 + 1 個意外收穫;若未查證,會做出一個對照不出差異的無效實驗組。</p>
-
-  <h3>② 變異測試抓出「單邊不變量」盲點</h3>
-  <p>hit@k 的三條 property 不變量(≥recall、單調、值域)全數通過,但對 property 子集單獨重跑變異測試時,「永遠回報命中」的錯誤實作居然存活——單邊界限擋不住失效方向。補上雙邊鎖定 <code>hit == (recall &gt; 0)</code> 才殺死。</p>
-
-  <h3>③ 真值標註的工具鏈陷阱</h3>
-  <p>對照表摘錄截斷讓「出題來源」被誤判為不含答案;肉眼看似全形的測試字元實際是 ASCII(輸入鏈偷偷正規化),讓一個測試空轉、靠變異存活才揭露。兩者都以「全文查證 + 逃逸字元寫死」修復,流程逐批演進。</p>
-
-  <h3>④ 同一條規定出現在 5~7 個 chunk——單一正解撐不住</h3>
-  <p>第四批兩道題因語料重複條文而喪失鑑別度(13 個標註差異中占 10 個)。沉澱為固定規則:出題前先掃「答案句出現次數」,&gt;2 次即改問唯一值並驗證唯一性。</p>
-
-  <h3>⑤ NIM 時間盒:第一次判錯根因,第二次推翻</h3>
-  <p>NIM reranker 容器一啟動就 CUDA error 500,第一個兩小時時間盒判定「WSL2 環境層不可行」停損;第二個時間盒發現根因是 Docker Desktop 太舊,更新即通過。時間盒有用,但停損判定要留可被推翻的空間。</p>
-  <h3>⑥ 逐字命中前置層:先量再做,量完發現收益比想像小</h3>
-  <p>以為「主張是語料原句就直接判 supported」能吃掉一半 judge 誤判;動手前對校準表量 3-gram 覆蓋率分布,發現只改一個數字的負例覆蓋率仍 0.7 以上、零誤放門檻下只接走 1/34。仍做成零誤放的安全層,但定位從「主力」降為「短路」。</p>
-  <h3>⑦ 承認 judge 的極限</h3>
-  <p>分層校準把 κ 從 0.845 打回 0.488 後,prompt 改版零槓桿、拆問只翻對 3/8。規則能補「沒查」,補不了「查了判反」;最後把 judge 定位改為相對比較,錯型寫成適用邊界,而不是找一個更好看的數字。</p>
-
-  <h3>⑧ 在別處驗證過的規則,搬過來就反效果</h3>
-  <p>「禁宣稱缺席」成對規則在更大的模型上是驗證過的成功模式,直接移植到 7B 量化模型上卻讓 44 題原本正常作答的題變成拒答——成功經驗攜帶著它的適用範圍(模型規模),搬家時範圍不會自動跟過來。判定不需要任何人工複核:拒答原本能答的題,無論新回答內容如何都是退步,機械比對定案,一小時內回退。</p>
+  <h2>其他紀錄</h2>
+  <ul>
+    <li><strong>AI 評審的人工檢查</strong>：逐句對照段落檢查兩個方向，三種格式(bf16、AWQ、GPTQ)的結果接近，FP8 未檢查。放過的 9 筆錯誤是同一類，字面都在段落中但關係錯誤(例如每日與每次互換、公告日當成實施日)；將簡體句轉為繁體後重判，16 句只有 1 句改判。</li>
+    <li><strong>生成內容的檢查</strong>：另外做了三項不計入分數、只將可疑的句子排到人工面前的檢查(多成分題的必要成分比對、回答未提及的案例、藥名是否照抄)。</li>
+    <li><strong>提示詞的三次修改</strong>：其中兩次經量測後撤回；有一次加入自我檢查的規則後，44 題原本正常作答的題目變成拒答，一小時內回復。</li>
+    <li><strong>檢索的調整</strong>：分析漏找的原因後，原本要將標題路徑加入索引，動工前查證發現缺少的藥名只在文件首行，因此改為回填文件標題，3 個目標題中修正 2 個。</li>
+    <li><strong>題庫</strong>：同一條規定會出現在 5 到 7 個段落，因此出題前先檢查答案句出現的次數，超過 2 次就改問唯一的數值。</li>
+    <li><strong>測試</strong>：620 個測試之外另做變異測試；曾發現三條檢查皆通過、但錯誤的實作仍然存活的情況，補上雙向的檢查後解決。</li>
+    <li><strong>NIM reranker</strong>：第一次判定環境不可行而停止，第二次發現原因是 Docker Desktop 版本過舊，更新後通過。</li>
+  </ul>
+  <img class="shot" src="judge-audit-two-way.svg" alt="AI 評審的雙向檢查:判為矛盾的錯判 4/5、5/8、4/5;判為有據的劑量句中放過的錯誤 3/39、3/35、3/36(bf16、AWQ、GPTQ)">
+  <p class="caption">AI 評審的雙向檢查：每一句皆由人工對照段落判定，三種格式的程序相同；右圖為以規則篩出的部分句子，只能當下限。</p>
+  <img class="shot" src="prompt-iterations.svg" alt="提示詞三次修改的量測結果">
+  <p class="caption">提示詞三次修改的量測結果：檢索結果逐一比對相同，差異皆來自生成；左右兩圖的計算方式不同，不可互相比較。</p>
+  <p>以上各項的完整過程與數據皆記錄於<a href="https://github.com/seancpc/SelectRAG/blob/main/docs/devlog.md">開發歷程</a>與<a href="https://github.com/seancpc/SelectRAG/blob/main/docs/DECISION_MEMO.md">決策備忘錄</a>。</p>
 
   <h2>資料與合規</h2>
   <ul>
-    <li>語料包含 12 份<strong>健保署文件</strong>(政府公文,依著作權法第 9 條不受著作權保護)與 30 份<strong>藥品仿單</strong>(由藥商撰寫,僅供研究評測使用);來源清單見 <code>data/corpus/SOURCES.md</code>。</li>
-    <li><strong>無任何真實病歷 / 個資 / PHI</strong>;本專案為技術展示用途,非醫療建議工具。</li>
-    <li>語料檔不隨 repo 散布(gitignore),eval set 僅含題目與 chunk id 參照。</li>
+    <li>文件包含 12 份<strong>健保署文件</strong>(政府公文，依著作權法第 9 條不受著作權保護)與 30 份<strong>藥品仿單</strong>(由藥商撰寫，僅供研究評測使用)；來源清單見 <code>data/corpus/SOURCES.md</code>。</li>
+    <li><strong>不含任何真實病歷與個人資料</strong>；本專案為技術展示用途，非醫療建議工具。</li>
+    <li>文件檔不隨程式庫散布(gitignore)，題庫僅含題目與段落編號。</li>
   </ul>
 
   <footer>
